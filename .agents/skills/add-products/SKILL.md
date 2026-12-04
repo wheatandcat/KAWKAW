@@ -1,8 +1,13 @@
+---
+name: add-products
+description: カウカウの定期商品追加で、週次の架空商品候補20件を生成・レビューするとき、またはユーザーが承認した候補を商品データに追加するときに使う。
+---
+
 # 定期商品追加ワークフロー
 
 ## トリガー
 
-ユーザーが「定期商品の追加を作業をして」と言ったとき、このスキルを実行する。
+定期商品の追加を依頼されたとき、またはユーザーから承認済みの商品を指定されたときに実行する。
 
 ## 概要
 
@@ -37,7 +42,7 @@ CUSTOM_PROMPT の指示に従い、以下の制約を守って20件の架空商�
 - **商品名末尾の `（〇〇）` 系の括弧は付けない**（例: `（感情連動型）`・`（現実は変わらない）`・`（記録精度：本人談）` など）。シンプルな商品名にする
 - **商品名の末尾に「〜した話」「〜だった記録」「〜なった件」「〜だった話」「〜した記録」などの語尾パターンを使わない**。20件全体でこれらの語尾が重複しないよう分散させる
 
-### Step 3: Claude による自己レビュー（レビュアー1）
+### Step 3: 生成担当エージェントによる自己レビュー（レビュアー1）
 
 生成した20件について以下を評価する:
 
@@ -50,9 +55,9 @@ CUSTOM_PROMPT の指示に従い、以下の制約を守って20件の架空商�
 
 ❌却下・⚠️要修正があった場合は、代替商品を生成して差し替え、最終的に20件が揃うようにする。
 
-### Step 4: Claude Code サブエージェントによるレビュー（レビュアー2）
+### Step 4: 独立レビュー（レビュアー2）
 
-Agent ツールを使って独立したサブエージェントを起動し、以下のプロンプトでレビューを依頼する:
+独立したサブエージェント、または別セッションのエージェントに、以下のプロンプトでレビューを依頼する:
 
 > あなたは架空ECサイト「カウカウ（KawKaw）」の厳格なコンテンツ審査員です。
 > 以下の商品候補リスト（20件）を独立した視点で審査してください。
@@ -68,11 +73,11 @@ Agent ツールを使って独立したサブエージェントを起動し、�
 > 商品リスト:
 > {生成した20件の商品名と説明を貼り付ける}
 
-サブエージェントのレビュー結果を受け取り、指摘事項があれば商品を修正・差し替えする。
+レビュアー2の指摘事項があれば、商品を修正・差し替えする。
 
-### Step 5: Codex MCP によるレビュー（レビュアー3）
+### Step 5: 別の独立レビュー（レビュアー3）
 
-`mcp__codex__codex` ツールを使って以下のプロンプトでレビューを依頼する:
+生成担当とレビュアー2のどちらとも独立したサブエージェント、または別セッションのエージェントに、以下のプロンプトで修正後の候補のレビューを依頼する:
 
 **プロンプト**:
 
@@ -99,10 +104,12 @@ Agent ツールを使って独立したサブエージェントを起動し、�
 ```markdown
 # Codex レビュー結果
 
-{mcp**codex**codex の返答内容}
+{レビュアー3の返答内容}
 ```
 
-Codex の指摘事項を反映して商品を修正・差し替えする。
+レビュアー3の指摘事項を反映して商品を修正・差し替えする。
+
+既存の出力形式との互換性のため、保存先・見出し・出力ラベルは変更しない。`Claude` はレビュアー1、`Claude Agent` はレビュアー2、`Codex` はレビュアー3に対応する。
 
 ### Step 6: plans/ に最終商品リストを保存
 
@@ -227,17 +234,7 @@ python3 scripts/notify-discord.py plans/YYYY-MM-DD/products.md
 
 ### Step 2: `apps/public/lib/products.ts` を更新
 
-以下の2箇所を更新する:
-
-**① `productIcons` オブジェクトに追加**（末尾の `}` の直前に追記）:
-
-```typescript
-"XXX": "PascalCaseIconName",
-```
-
-※ image フィールドの kebab-case を PascalCase に変換する（例: `wand-2` → `Wand2`）
-
-**② `products` 配列の末尾に追加**:
+商品を `products` 配列の末尾に追加し、`image` は kebab-case のままにする:
 
 ```typescript
 {
@@ -247,9 +244,11 @@ python3 scripts/notify-discord.py plans/YYYY-MM-DD/products.md
 },
 ```
 
-### Step 3: 商品アイコンに漏れがないか確認
+### Step 3: 商品アイコンの対応付けと登録
 
-- apps/public/server/lucide-svg-data.tsにアイコンデータが無いものがある確認してください
+1. `apps/public/lib/products.ts` の `productIcons` に商品 ID と Lucide の PascalCase 名の対応を追加する（例: `"XXX": "NotebookPen"`）。これは商品ごとの対応表で、アイコン自体の登録先ではない。
+2. `apps/public/lib/icon-registry.ts` の `iconRegistry` に未登録のアイコンは、`lucide-react` から PascalCase のコンポーネントを import して追加する（例: `{ kebab: "notebook-pen", pascal: "NotebookPen", component: NotebookPen }`）。登録済みなら既存のエントリを使う。
+3. OG 画像用に `apps/public/server/lucide-svg-data.ts` の `lucideIconSvgData` も確認する。未登録なら、リポジトリルートの `node_modules/lucide-react/dist/esm/icons/<kebab>.js` にある SVG ノード定義から、kebab-case をキーとして `{ tag, props }` の配列を追加する。各ノードのタグと SVG 属性を写し、React 用の `key` は除く。登録済みなら追記しない。
 
 ### Step 4: TypeScript 型チェック
 
@@ -270,4 +269,4 @@ cd apps/public && npm run check
 - 環境変数は毎回 `apps/public/.env` から読み込む
 - plans/ ディレクトリは git 管理する（商品追加の履歴として保存）
 - 商品IDは連番で、既存の最大IDの次から振る
-- image フィールドは kebab-case、productIcons は PascalCase（Lucide の命名規則）
+- `image` と SVG データのキーは kebab-case、商品 ID に対応付ける Lucide コンポーネント名は PascalCase
