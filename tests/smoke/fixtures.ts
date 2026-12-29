@@ -13,29 +13,27 @@ export const test = base.extend<Fixtures>({
 
     // Vercel の Deployment Protection を通過する Cookie を受け取る。
     // 全リクエストにヘッダーを付けると外部オリジンにもシークレットが送られるため、Cookie を使う
-    if (bypassSecret) {
-      const response = await context.request
-        .get(origin, {
-          headers: {
-            "x-vercel-protection-bypass": bypassSecret,
-            "x-vercel-set-bypass-cookie": "true",
-          },
-          maxRedirects: 0,
-        })
-        // Playwright のエラーには送信ヘッダーが含まれるので、そのまま投げない
-        .catch(() => null);
-      if (!response) {
-        throw new Error("Preview に接続できませんでした");
-      }
-      const location = response.headers()["location"] ?? "";
-      if (
-        response.status() >= 400 ||
-        location.startsWith("https://vercel.com/")
-      ) {
-        throw new Error(
-          `Preview の保護を通過できませんでした (HTTP ${response.status()})。VERCEL_AUTOMATION_BYPASS_SECRET を確認してください`,
-        );
-      }
+    const response = await context.request
+      .get(origin, {
+        headers: bypassSecret
+          ? {
+              "x-vercel-protection-bypass": bypassSecret,
+              "x-vercel-set-bypass-cookie": "true",
+            }
+          : {},
+        maxRedirects: 0,
+      })
+      // Playwright のエラーには送信ヘッダーが含まれるので、そのまま投げない
+      .catch(() => null);
+    if (!response) {
+      throw new Error(`${origin} に接続できませんでした`);
+    }
+    // ログイン画面は 200 を返すので、転送先で判定する
+    const location = response.headers()["location"] ?? "";
+    if (response.status() >= 400 || location.startsWith("https://vercel.com/")) {
+      throw new Error(
+        `${origin} を開けませんでした (HTTP ${response.status()})。Preview の保護が原因なら VERCEL_AUTOMATION_BYPASS_SECRET を確認してください`,
+      );
     }
 
     // アクセス解析や埋め込み動画など、外部の状態に結果が左右されないようにする。
