@@ -20,8 +20,11 @@ packages/database/  # 共通 Drizzle ORM + スキーマ (@kawkaw/database)
 # ルートから実行
 npm run dev          # apps/public の開発サーバー起動 (port 3001)
 npm run dev:admin    # apps/admin の開発サーバー起動 (port 3002)
+npm run build        # public と admin の両方をビルド
 npm run build:public # apps/public のプロダクションビルド
 npm run build:admin  # apps/admin のプロダクションビルド
+npm run check        # public と admin の TypeScript 型チェック
+npm run test:smoke   # apps/public のスモークテスト (Playwright)
 npm run db:push      # DBスキーマを PostgreSQL に反映
 
 # apps/public 内で実行
@@ -39,7 +42,15 @@ npm run check        # TypeScript 型チェック
 npm run db:push      # drizzle-kit push
 ```
 
-lint・テストコマンドは未定義。
+lint・ユニットテストのコマンドは未定義。
+
+## CI とスモークテスト
+
+- `.github/workflows/ci.yml` (`ci`): 型チェックと `npm run build`。秘密情報は使わない。
+- `.github/workflows/preview.yml` (`smoke-preview`): PR の head SHA に対応する Vercel Preview (`Preview – kawkaw`) を待ち、その URL にスモークテストを実行する。Preview がなければ失敗する。
+- `npm run test:smoke` は `BASE_URL` の URL を対象にする。未指定ならビルド済みの `apps/public` をローカルで起動する (`DATABASE_URL` が必要。初回は `npx playwright install chromium`)。
+- スモークテストからレビューを投稿しない (`POST /api/reviews` は DB に書き込み、OpenAI も呼ぶ)。
+- Preview の Deployment Protection は、Actions のシークレット `VERCEL_AUTOMATION_BYPASS_SECRET` で通過する。公開リポジトリの artifact に漏れるため、このシークレットを使う実行では trace を残さない。
 
 ## 定期商品追加
 

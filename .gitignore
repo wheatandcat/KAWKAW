@@ -15,3 +15,5 @@ maker_demo.mp4
 settings.local.json
 plans/*
 scripts/__pycache__
+test-results/
+playwright-report/

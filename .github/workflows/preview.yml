@@ -1,0 +1,99 @@
+name: Preview
+
+# PR の head SHA に対応する Vercel の Preview に対してスモークテストを実行する。
+# チェック名 smoke-preview を ruleset の必須チェックにする。
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  deployments: read
+  statuses: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  smoke-preview:
+    name: smoke-preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Vercel は merge commit ではなく PR の head をビルドする
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # Vercel のステータスは Ignored でも成功になるため、GitHub の deployment で判定する
+      - name: Wait for Vercel preview
+        id: preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENVIRONMENT: Preview – kawkaw
+          STATUS_CONTEXT: Vercel – kawkaw
+        run: |
+          deadline=$((SECONDS + 900))
+          while [ "${SECONDS}" -lt "${deadline}" ]; do
+            id=$(gh api -X GET "repos/${GITHUB_REPOSITORY}/deployments" \
+              -f sha="${HEAD_SHA}" -f environment="${ENVIRONMENT}" --jq '.[0].id // empty' || true)
+            state=""
+            if [ -n "${id}" ]; then
+              status=$(gh api "repos/${GITHUB_REPOSITORY}/deployments/${id}/statuses" \
+                --jq '.[0] | [.state // "", .environment_url // ""] | join(" ")' || true)
+              state="${status%% *}"
+              url="${status#* }"
+            fi
+            echo "deployment=${id:-<none>} state=${state:-<none>}"
+            case "${state}" in
+              success)
+                if [ -z "${url}" ]; then
+                  echo "::error::Preview の URL を取得できませんでした"
+                  exit 1
+                fi
+                echo "url=${url}" >> "$GITHUB_OUTPUT"
+                echo "Preview: ${url}" | tee -a "$GITHUB_STEP_SUMMARY"
+                exit 0
+                ;;
+              failure | error | inactive)
+                echo "::error::Preview のデプロイが成功していません（${state}）"
+                exit 1
+                ;;
+            esac
+            sleep 10
+          done
+          description=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/status" \
+            | jq -r --arg context "${STATUS_CONTEXT}" '.statuses[] | select(.context == $context) | .description' || true)
+          echo "::error::${HEAD_SHA:0:7} の Preview が見つからないか、完了しませんでした（Vercel: ${description:-ステータスなし}）"
+          exit 1
+
+      # Preview と同じコミットのテストを実行する
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run smoke test
+        run: npm run test:smoke
+        env:
+          BASE_URL: ${{ steps.preview.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-preview
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
