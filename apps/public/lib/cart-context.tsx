@@ -64,7 +64,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setIsCheckingOut(true);
     clearCart();
     setTimeout(() => {
-      router.push("/checkout-complete");
+      router.push("/checkout-broken");
     }, 500);
   }, [cart, placeOrder, clearCart, router]);
 
