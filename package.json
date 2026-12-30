@@ -9,11 +9,17 @@
   "scripts": {
     "dev": "npm -w apps/public run dev",
     "dev:admin": "npm -w apps/admin run dev",
+    "build": "npm run build:public && npm run build:admin",
     "build:public": "npm -w apps/public run build",
     "build:admin": "npm -w apps/admin run build",
+    "check": "npm -w apps/public run check && npm -w apps/admin run check",
+    "test:smoke": "playwright test",
     "db:push": "npm -w packages/database run db:push"
   },
   "dependencies": {
     "html-to-image": "^1.11.13"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }

@@ -1,6 +1,12 @@
 import OpenAI from "openai";
 
-const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+let client: OpenAI | undefined;
+
+// キー未設定だとコンストラクタが例外を投げるため、ビルド時に評価されないよう初回利用時に生成する
+function getClient(): OpenAI {
+  client ??= new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  return client;
+}
 
 export type SpamResult = {
   spamScore: number;
@@ -91,7 +97,7 @@ async function checkSpamWithAI(
   comment: string,
 ): Promise<{ isSpam: boolean; reason: string }> {
   try {
-    const response = await client.chat.completions.create({
+    const response = await getClient().chat.completions.create({
       model: "gpt-4.1-nano",
       messages: [
         {
