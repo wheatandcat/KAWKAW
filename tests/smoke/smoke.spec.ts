@@ -7,14 +7,7 @@ const product = products.find((p) => !p.disabled)!;
 type Target = {
   path: string;
   check: (page: Page) => Promise<void>;
-  /** 静的生成だが表示内容が現在時刻で変わるページ */
-  timeDependent?: boolean;
 };
-
-// 時刻で内容が変わるページは、ビルド時と表示時の時刻がずれると hydration の不一致になる。
-// React が描画し直すので表示はできる。ページ側を直したらこの除外も消す
-const isHydrationMismatch = (error: string) =>
-  error.includes("Minified React error #418");
 
 const heading = (name: string) => async (page: Page) => {
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
@@ -46,27 +39,45 @@ const targets: Target[] = [
   { path: "/cart", check: heading("カートは空です") },
   { path: "/orders", check: heading("注文履歴がありません") },
   { path: "/ranking", check: heading("ランキング") },
-  { path: "/timesale", check: heading("タイムセール"), timeDependent: true },
-  { path: "/deals", check: heading("本日のお得情報"), timeDependent: true },
-  { path: "/new-arrivals", check: heading("新着アイテム"), timeDependent: true },
+  {
+    path: "/timesale",
+    check: async (page) => {
+      await heading("タイムセール")(page);
+      await expect(page.getByTestId("countdown-timer").first()).toBeVisible();
+    },
+  },
+  {
+    path: "/deals",
+    check: async (page) => {
+      await heading("本日のお得情報")(page);
+      await expect(page.getByTestId("section-spotlight")).toBeVisible();
+    },
+  },
+  {
+    path: "/new-arrivals",
+    check: async (page) => {
+      await heading("新着アイテム")(page);
+      await expect(page.getByTestId("section-today")).toBeVisible();
+    },
+  },
   { path: "/maker", check: heading("カウカウメーカー") },
   { path: "/about", check: heading("🛒 カウカウへようこそ！") },
 ];
 
-for (const { path, check, timeDependent } of targets) {
+for (const { path, check } of targets) {
   test(`${path} が表示できる`, async ({ page, browserErrors }) => {
+    if (["/timesale", "/deals", "/new-arrivals"].includes(path)) {
+      await page.clock.setFixedTime(new Date("2020-06-15T03:45:00Z"));
+    }
     const response = await page.goto(path);
     expect(response?.status(), `${path} の HTTP ステータス`).toBe(200);
     await check(page);
     await page.waitForLoadState("networkidle");
-    const errors = timeDependent
-      ? browserErrors.filter((error) => !isHydrationMismatch(error))
-      : browserErrors;
-    expect(errors, "ブラウザでエラーが発生している").toEqual([]);
+    expect(browserErrors, "ブラウザでエラーが発生している").toEqual([]);
   });
 }
 
-test("カートに追加 → 購入 → 注文履歴に表示される", async ({
+test("カートと注文履歴が再読み込み後も保持される", async ({
   page,
   browserErrors,
 }) => {
@@ -76,6 +87,8 @@ test("カートに追加 → 購入 → 注文履歴に表示される", async (
 
   await page.getByTestId("link-cart").click();
   await expect(page).toHaveURL(/\/cart$/);
+  await page.reload();
+  await expect(page.getByTestId("badge-cart-count")).toHaveText("1");
   await expect(page.getByTestId(`card-cart-item-${product.id}`)).toContainText(
     product.name,
   );
@@ -92,6 +105,7 @@ test("カートに追加 → 購入 → 注文履歴に表示される", async (
 
   await page.getByTestId("button-view-orders").click();
   await expect(page).toHaveURL(/\/orders$/);
+  await page.reload();
   await expect(page.getByTestId(`card-order-${orderId}`)).toContainText(
     product.name,
   );

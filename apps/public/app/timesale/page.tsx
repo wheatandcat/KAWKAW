@@ -80,7 +80,11 @@ function SoldBar({ percent }: { percent: number }) {
 export default function TimeSalePage() {
   const { handleAddToCart } = useCartContext();
   const { toast } = useToast();
-  const [saleProducts] = useState(() => getTimeSaleProducts());
+  const [saleProducts, setSaleProducts] = useState<ReturnType<typeof getTimeSaleProducts>>([]);
+
+  useEffect(() => {
+    setSaleProducts(getTimeSaleProducts());
+  }, []);
 
   const handleAdd = (id: string, name: string) => {
     handleAddToCart(id);

@@ -19,14 +19,24 @@ function saveToStorage<T>(key: string, data: T) {
   localStorage.setItem(key, JSON.stringify(data));
 }
 
-export function useCart() {
-  const [cart, setCart] = useState<CartItem[]>(() =>
-    loadFromStorage<CartItem[]>(CART_KEY, [])
-  );
+function useStoredList<T>(key: string) {
+  const [items, setItems] = useState<T[]>([]);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    saveToStorage(CART_KEY, cart);
-  }, [cart]);
+    setItems(loadFromStorage<T[]>(key, []));
+    setLoaded(true);
+  }, [key]);
+
+  useEffect(() => {
+    if (loaded) saveToStorage(key, items);
+  }, [key, items, loaded]);
+
+  return [items, setItems, loaded] as const;
+}
+
+export function useCart() {
+  const [cart, setCart, cartLoaded] = useStoredList<CartItem>(CART_KEY);
 
   const addToCart = useCallback((productId: string) => {
     setCart((prev) => {
@@ -71,17 +81,11 @@ export function useCart() {
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  return { cart, addToCart, removeFromCart, updateQuantity, clearCart, cartTotal, cartCount };
+  return { cart, cartLoaded, addToCart, removeFromCart, updateQuantity, clearCart, cartTotal, cartCount };
 }
 
 export function useOrders() {
-  const [orders, setOrders] = useState<Order[]>(() =>
-    loadFromStorage<Order[]>(ORDERS_KEY, [])
-  );
-
-  useEffect(() => {
-    saveToStorage(ORDERS_KEY, orders);
-  }, [orders]);
+  const [orders, setOrders, ordersLoaded] = useStoredList<Order>(ORDERS_KEY);
 
   const placeOrder = useCallback((cart: CartItem[]): Order => {
     const order: Order = {
@@ -103,5 +107,5 @@ export function useOrders() {
     return order;
   }, []);
 
-  return { orders, placeOrder };
+  return { orders, ordersLoaded, placeOrder };
 }

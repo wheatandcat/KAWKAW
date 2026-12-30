@@ -8,7 +8,7 @@ import { ProductIcon } from "@/components/product-icon";
 import { useCartContext } from "@/lib/cart-context";
 
 export default function CartPage() {
-  const { cart, cartTotal, updateQuantity, removeFromCart, handleCheckout, isCheckingOut } =
+  const { cartLoaded, cart, cartTotal, updateQuantity, removeFromCart, handleCheckout, isCheckingOut } =
     useCartContext();
 
   if (isCheckingOut) {
@@ -19,6 +19,8 @@ export default function CartPage() {
       </div>
     );
   }
+
+  if (!cartLoaded) return null;
 
   if (cart.length === 0) {
     return (
