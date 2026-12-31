@@ -14,9 +14,11 @@ import { useRouter } from "next/navigation";
 
 interface CartContextValue {
   cart: ReturnType<typeof useCart>["cart"];
+  cartLoaded: boolean;
   cartTotal: number;
   cartCount: number;
   orders: Order[];
+  ordersLoaded: boolean;
   lastOrder: Order | null;
   searchQuery: string;
   isCheckingOut: boolean;
@@ -33,6 +35,7 @@ const CartContext = createContext<CartContextValue | null>(null);
 export function CartProvider({ children }: { children: ReactNode }) {
   const {
     cart,
+    cartLoaded,
     addToCart,
     removeFromCart,
     updateQuantity,
@@ -40,7 +43,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     cartTotal,
     cartCount,
   } = useCart();
-  const { orders, placeOrder } = useOrders();
+  const { orders, ordersLoaded, placeOrder } = useOrders();
   const [lastOrder, setLastOrder] = useState<Order | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -72,9 +75,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     <CartContext.Provider
       value={{
         cart,
+        cartLoaded,
         cartTotal,
         cartCount,
         orders,
+        ordersLoaded,
         lastOrder,
         searchQuery,
         isCheckingOut,

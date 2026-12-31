@@ -9,7 +9,9 @@ import { ProductIcon } from "@/components/product-icon";
 import { useCartContext } from "@/lib/cart-context";
 
 export default function OrdersPage() {
-  const { orders } = useCartContext();
+  const { ordersLoaded, orders } = useCartContext();
+
+  if (!ordersLoaded) return null;
 
   if (orders.length === 0) {
     return (

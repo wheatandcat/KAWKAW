@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { products, categories } from "@/lib/products";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
@@ -46,9 +46,14 @@ export default function NewArrivalsPage() {
   const { handleAddToCart } = useCartContext();
   const { toast } = useToast();
   const [selectedCategory, setSelectedCategory] = useState("すべて");
-  const [allItems] = useState(() => getNewArrivals());
+  const [allItems, setAllItems] = useState<ReturnType<typeof getNewArrivals> | null>(null);
+
+  useEffect(() => {
+    setAllItems(getNewArrivals());
+  }, []);
 
   const filtered = useMemo(() => {
+    if (!allItems) return [];
     if (selectedCategory === "すべて") return allItems;
     return allItems.filter((p) => p.category === selectedCategory);
   }, [allItems, selectedCategory]);
@@ -260,7 +265,7 @@ export default function NewArrivalsPage() {
           "section-older",
         )}
 
-        {filtered.length === 0 && (
+        {allItems && filtered.length === 0 && (
           <div className="flex flex-col items-center justify-center py-20 text-center">
             <PackagePlus className="w-16 h-16 text-muted-foreground/40 mb-4" />
             <p className="text-lg font-medium text-foreground">
